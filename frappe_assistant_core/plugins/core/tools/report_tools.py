@@ -118,6 +118,8 @@ class ReportTools:
                     "data_count": len(data) if data else 0,
                     "result_type": type(result).__name__ if result else "None",
                 }
+                if result.get("report_summary"):
+                    debug_info["report_summary"] = result["report_summary"]
             else:
                 return {"success": False, "error": f"Unexpected result type: {type(result).__name__}"}
 
@@ -514,8 +516,16 @@ class ReportTools:
                     cleaned_filters[key] = value
             filters = cleaned_filters
 
-            # Add default date filters if missing - use current fiscal year dates
-            if not filters.get("from_date") and not filters.get("to_date"):
+            if definitions is None:
+                definitions = ReportTools._filter_definitions(report_doc)
+            open_date_range = all(
+                definitions.get(field, {}).get("fieldtype") == "Date"
+                and not definitions[field].get("required")
+                for field in ("from_date", "to_date")
+            )
+
+            # Legacy reports can rely on the implicit fiscal-year window.
+            if not open_date_range and not filters.get("from_date") and not filters.get("to_date"):
                 try:
                     # Get current fiscal year
                     fiscal_year = frappe.db.get_value(
@@ -542,11 +552,11 @@ class ReportTools:
                     today = getdate()
                     filters["to_date"] = str(today)
                     filters["from_date"] = str(add_months(today, -12))
-            elif not filters.get("to_date") and filters.get("from_date"):
+            elif not open_date_range and not filters.get("to_date") and filters.get("from_date"):
                 from frappe.utils import getdate
 
                 filters["to_date"] = str(getdate())
-            elif not filters.get("from_date") and filters.get("to_date"):
+            elif not open_date_range and not filters.get("from_date") and filters.get("to_date"):
                 from frappe.utils import add_months, getdate
 
                 filters["from_date"] = str(add_months(getdate(filters["to_date"]), -12))
@@ -557,8 +567,11 @@ class ReportTools:
                 if default_company:
                     filters["company"] = str(default_company)
 
-            # Add default company for reports that need it
-            if not filters.get("company"):
+            company = definitions.get("company", {})
+            report_resolves_company = (
+                open_date_range and company.get("options") == "Company" and not company.get("required")
+            )
+            if not filters.get("company") and not report_resolves_company:
                 default_company = frappe.db.get_single_value("Global Defaults", "default_company")
                 if default_company:
                     filters["company"] = str(default_company)
