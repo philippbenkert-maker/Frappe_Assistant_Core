@@ -38,7 +38,8 @@ bottom is the audit: it asserts every advertised default is executable, for ever
 report report_list exposes.
 """
 
-from unittest.mock import MagicMock
+from unittest import TestCase
+from unittest.mock import MagicMock, patch
 
 import frappe
 
@@ -72,6 +73,50 @@ def report_stub(name="Test Report", report_type="Script Report"):
     doc.name = name
     doc.report_type = report_type
     return doc
+
+
+class TestScriptReportScopeDefaults(TestCase):
+    def test_optional_scope_preserves_missing_and_one_sided_dates(self):
+        report = report_stub("Offertvolumen")
+        report.prepared_report = False
+        definitions = {
+            field: {"fieldtype": "Date", "required": False} for field in ("from_date", "to_date")
+        }
+        definitions["company"] = {"fieldtype": "Link", "options": "Company", "required": False}
+        for filters in ({}, {"from_date": "2026-12-01"}, {"to_date": "2026-12-01"}):
+            with self.subTest(filters=filters), patch("frappe.desk.query_report.run", return_value={}) as run:
+                result = ReportTools._execute_script_report(report, filters, definitions)
+                self.assertEqual(run.call_args.kwargs["filters"], filters)
+                self.assertEqual(result["_final_filters"], filters)
+
+    def test_legacy_report_keeps_implicit_scope(self):
+        report = report_stub()
+        report.prepared_report = False
+        with (
+            patch("frappe.desk.query_report.run", return_value={}) as run,
+            patch.object(frappe.db, "get_value", return_value=("2026-01-01", "2026-12-31")),
+            patch.object(frappe.db, "get_single_value", return_value="KT"),
+        ):
+            ReportTools._execute_script_report(report, {}, {})
+        self.assertEqual(run.call_args.kwargs["filters"], {
+            "from_date": "2026-01-01", "to_date": "2026-12-31", "company": "KT",
+        })
+
+    def test_execution_returns_the_reports_own_summary(self):
+        report = report_stub("Offertvolumen")
+        summary = [{"label": "Offen netto", "value": 125.00, "currency": "CHF"}]
+        with (
+            patch.object(frappe.db, "exists", return_value=True),
+            patch.object(frappe, "has_permission", return_value=True),
+            patch.object(frappe, "get_doc", return_value=report),
+            patch.object(ReportTools, "_filter_definitions", return_value={}),
+            patch.object(ReportTools, "_execute_script_report", return_value={
+                "result": [{"quotation": "QTN-001"}], "columns": [], "report_summary": summary,
+            }),
+        ):
+            result = ReportTools.execute_report(report.name)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["report_summary"], summary)
 
 
 class TestNormalizeFilterOptions(BaseAssistantTest):
