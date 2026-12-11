@@ -87,10 +87,7 @@ class TestDocumentTools(BaseAssistantTest):
         doc = MagicMock(doctype="ToDo", allocated_to=None, assigned_by=None)
         doc.has_permission.return_value = False
 
-        with patch(
-            "frappe_assistant_core.plugins.core.tools.create_document.frappe.session.user",
-            "operator@example.com",
-        ):
+        with patch.dict(frappe.local.session, user="operator@example.com"):
             _default_todo_allocation(doc)
 
         self.assertEqual(doc.allocated_to, "operator@example.com")
@@ -181,6 +178,7 @@ class TestDocumentTools(BaseAssistantTest):
         from frappe_assistant_core.plugins.core.tools.list_documents import DocumentList
 
         with ExitStack() as stack:
+            stack.enter_context(patch.object(frappe, "__version__", "16.0.0"))
             stack.enter_context(
                 patch(
                     "frappe_assistant_core.core.security_config.validate_document_access",
@@ -255,11 +253,12 @@ class TestDocumentTools(BaseAssistantTest):
         self.assertEqual(count_call.kwargs["limit"], 1)
         self.assertFalse(count_call.kwargs["ignore_permissions"])
 
-    def test_list_documents_count_falls_back_to_legacy_aggregate_syntax(self):
-        """Frappe 15 does not support dict aggregate fields."""
+    def test_list_documents_uses_legacy_aggregate_syntax_on_version_15(self):
+        """Frappe 15 uses one permission-aware count with a string aggregate."""
         from frappe_assistant_core.plugins.core.tools.list_documents import DocumentList
 
         with ExitStack() as stack:
+            stack.enter_context(patch.object(frappe, "__version__", "15.0.0"))
             stack.enter_context(
                 patch(
                     "frappe_assistant_core.core.security_config.validate_document_access",
@@ -289,7 +288,6 @@ class TestDocumentTools(BaseAssistantTest):
             )
             get_list.side_effect = [
                 [{"name": "EMP-0001", "employee_name": "Allowed Employee"}],
-                AttributeError("'dict' object has no attribute 'lower'"),
                 [{"count": 1}],
             ]
 
@@ -304,13 +302,13 @@ class TestDocumentTools(BaseAssistantTest):
 
         self.assertTrue(result.get("success"), result)
         self.assertEqual(result.get("total_count"), 1)
-        self.assertEqual(get_list.call_count, 3)
+        self.assertEqual(get_list.call_count, 2)
 
-        fallback_count_call = get_list.call_args_list[2]
-        self.assertEqual(fallback_count_call.args[0], "Employee")
-        self.assertEqual(fallback_count_call.kwargs["fields"], ["count(name) as count"])
-        self.assertEqual(fallback_count_call.kwargs["limit"], 1)
-        self.assertFalse(fallback_count_call.kwargs["ignore_permissions"])
+        count_call = get_list.call_args_list[1]
+        self.assertEqual(count_call.args[0], "Employee")
+        self.assertEqual(count_call.kwargs["fields"], ["count(name) as count"])
+        self.assertEqual(count_call.kwargs["limit"], 1)
+        self.assertFalse(count_call.kwargs["ignore_permissions"])
 
     def test_update_document_basic(self):
         """Test basic document update"""

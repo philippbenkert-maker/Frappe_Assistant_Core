@@ -24,12 +24,12 @@ class TestMCPScopedListNative(unittest.TestCase):
                 self.fail(message)
             self.skipTest(message)
         self.original_user = frappe.session.user
-        self.original_in_test = frappe.in_test
+        if hasattr(frappe, "in_test"):
+            self.enterContext(patch.object(frappe, "in_test", True))
         self.marker = uuid4().hex[:12]
         self.savepoint = f"fac_mcp_scope_{self.marker}"
         self.results = []
         frappe.set_user("Administrator")
-        frappe.in_test = True
         frappe.db.savepoint(self.savepoint)
         self.addCleanup(self.cleanup_fixture)
         self.server = MCPServer("fac-disposable")
@@ -51,7 +51,6 @@ class TestMCPScopedListNative(unittest.TestCase):
             try:
                 frappe.db.rollback(save_point=self.savepoint)
             finally:
-                frappe.in_test = self.original_in_test
                 frappe.set_user(self.original_user)
 
     def create_user(self, label):
