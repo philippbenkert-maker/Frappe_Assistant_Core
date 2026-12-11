@@ -12,7 +12,8 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # Keep Bench's MariaDB client compatible with the 10.6 test service.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -96,15 +97,8 @@ jobs:
         run: |
           pip install frappe-bench
           bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch ${{ matrix.frappe-branch }} ~/frappe-bench
-
-      - name: Configure MariaDB test service
-        env:
-          MARIADB_SERVICE_ID: ${{ job.services.mariadb.id }}
-        run: |
-          docker exec "$MARIADB_SERVICE_ID" mariadb --protocol=socket -u root -proot -e "
-            SET GLOBAL character_set_server = 'utf8mb4';
-            SET GLOBAL collation_server = 'utf8mb4_unicode_ci';
-          "
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
       - name: Install
         working-directory: /home/runner/frappe-bench
