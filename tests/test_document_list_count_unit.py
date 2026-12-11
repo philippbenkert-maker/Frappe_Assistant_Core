@@ -1,4 +1,5 @@
 """Offline count/pagination regressions with the actual DocumentList executor."""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -41,6 +42,7 @@ def env(monkeypatch):
 def test_v16_count_uses_structured_aggregate_and_same_permissions(env, version):
     env.frappe.__version__ = version
     filters = {"attached_to_name": "PROJECT-1"}
+
     def query(doctype, **kwargs):
         assert doctype == "File" and kwargs["filters"] == filters
         assert kwargs["ignore_permissions"] is False
@@ -49,6 +51,7 @@ def test_v16_count_uses_structured_aggregate_and_same_permissions(env, version):
         if kwargs["fields"] != [{"COUNT": "name", "as": "count"}]:
             raise ValueError("SQL functions are not allowed as strings in SELECT")
         return [{"count": 3}]
+
     env.frappe.get_list.side_effect = query
     result = env.tool.execute({"doctype": "File", "filters": filters, "fields": ["name"], "limit": 1})
     assert result["success"] and result["total_count"] == 3 and result["has_more"] is True
@@ -63,9 +66,19 @@ def test_v15_retains_supported_legacy_count(env):
     assert result["total_count"] == 1 and result["has_more"] is False
 
 
-@pytest.mark.parametrize("bad_count", [PermissionError("not permitted"), ValueError("query rejected"), [],
-                                       [{"count": None}], [{"count": -1}], [{"count": False}],
-                                       [{"count": "unavailable"}], [{"count": 0}]])
+@pytest.mark.parametrize(
+    "bad_count",
+    [
+        PermissionError("not permitted"),
+        ValueError("query rejected"),
+        [],
+        [{"count": None}],
+        [{"count": -1}],
+        [{"count": False}],
+        [{"count": "unavailable"}],
+        [{"count": 0}],
+    ],
+)
 def test_failed_or_inconsistent_count_never_claims_zero_or_complete(env, bad_count):
     env.frappe.get_list.side_effect = [[{"name": "file-1"}], bad_count]
     result = env.tool.execute({"doctype": "File", "fields": ["name"], "limit": 1})
@@ -102,10 +115,13 @@ def test_submitted_filter_applies_to_rows_and_count(env):
         assert call.kwargs["ignore_permissions"] is False
 
 
-@pytest.mark.parametrize("condition", [
-    ["title", "=", "docstatus"],
-    ["Sales Invoice", "title", "=", "docstatus"],
-])
+@pytest.mark.parametrize(
+    "condition",
+    [
+        ["title", "=", "docstatus"],
+        ["Sales Invoice", "title", "=", "docstatus"],
+    ],
+)
 def test_docstatus_as_filter_value_does_not_remove_submitted_default(env, condition):
     env.frappe.get_meta.return_value = SimpleNamespace(is_submittable=True)
     env.frappe.get_list.side_effect = [[{"name": "INV-1"}], [{"count": 1}]]
@@ -126,7 +142,10 @@ def test_single_explicit_docstatus_filter_stays_explicit(env, condition):
     result = env.tool.execute({"doctype": "Sales Invoice", "filters": condition, "fields": ["name"]})
 
     assert result["success"] and result["filters_applied"] == [condition]
-    assert [call.kwargs["filters"] for call in env.frappe.get_list.call_args_list] == [[condition], [condition]]
+    assert [call.kwargs["filters"] for call in env.frappe.get_list.call_args_list] == [
+        [condition],
+        [condition],
+    ]
 
 
 @pytest.mark.parametrize("role", ["Default", "Assistant User"])
@@ -144,12 +163,17 @@ def test_user_scope_keeps_existing_list_conditions(env, role):
         assert call.kwargs["filters"] == expected and call.kwargs["ignore_permissions"] is False
 
 
-@pytest.mark.parametrize("requested_name, condition", [
-    ("other@example.invalid", ["name", "=", "other@example.invalid"]),
-    (["!=", "operator@example.invalid"], ["name", "!=", "operator@example.invalid"]),
-    (["in", ["operator@example.invalid", "other@example.invalid"]],
-     ["name", "in", ["operator@example.invalid", "other@example.invalid"]]),
-])
+@pytest.mark.parametrize(
+    "requested_name, condition",
+    [
+        ("other@example.invalid", ["name", "=", "other@example.invalid"]),
+        (["!=", "operator@example.invalid"], ["name", "!=", "operator@example.invalid"]),
+        (
+            ["in", ["operator@example.invalid", "other@example.invalid"]],
+            ["name", "in", ["operator@example.invalid", "other@example.invalid"]],
+        ),
+    ],
+)
 def test_user_scope_intersects_mapping_name_conditions(env, requested_name, condition):
     env.frappe.get_list.side_effect = [[], [{"count": 0}]]
     requested = {"name": requested_name, "enabled": 1}

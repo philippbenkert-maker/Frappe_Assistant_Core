@@ -96,7 +96,6 @@ class TestDocumentTools(BaseAssistantTest):
         self.assertEqual(doc.allocated_to, "operator@example.com")
         doc.has_permission.assert_called_once_with("create")
 
-
     def test_validate_new_document_supplies_insert_lifecycle_action(self):
         from frappe_assistant_core.plugins.core.tools.create_document import (
             _validate_new_document,

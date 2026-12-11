@@ -409,7 +409,7 @@ class MCPServer:
             config = get_optimization_config(frappe.session.user)
             if config.enabled and len(text) > config.max_result_chars:
                 suffix = " [error text truncated]"
-                text = text[:config.max_result_chars - len(suffix)] + suffix
+                text = text[: config.max_result_chars - len(suffix)] + suffix
             return {"content": [{"type": "text", "text": text}], "isError": True}
 
         # Check tool exists

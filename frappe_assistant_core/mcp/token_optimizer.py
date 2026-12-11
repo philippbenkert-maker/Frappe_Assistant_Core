@@ -401,7 +401,9 @@ def _fit_result_page(build_page, length: int, config: Optional[MCPOptimizationCo
 
     best = build_page(0)
     if not fits(best):
-        raise ValueError("Result path exceeds the page budget. Use path '$' with as_text to read the whole result.")
+        raise ValueError(
+            "Result path exceeds the page budget. Use path '$' with as_text to read the whole result."
+        )
 
     low, high = 1, length - 1
     while low <= high:
@@ -456,8 +458,12 @@ def read_result_page(
         total = len(target)
 
         def list_page(length):
-            return {**offsets(length, total), "limit": limit, "items": target[offset : offset + length],
-                    "total_items": total}
+            return {
+                **offsets(length, total),
+                "limit": limit,
+                "items": target[offset : offset + length],
+                "total_items": total,
+            }
 
         page = _fit_result_page(list_page, max(0, min(limit, total - offset)), config)
         if page["items"] or not page["has_more"]:
@@ -479,8 +485,11 @@ def read_result_page(
 
     page = _fit_result_page(text_page, max(0, min(limit * 500, 20_000, total - offset)), config)
     if not page["text"] and page["has_more"]:
-        raise ValueError("No text fits in the page budget. Use path '$' with as_text to read the whole result.")
+        raise ValueError(
+            "No text fits in the page budget. Use path '$' with as_text to read the whole result."
+        )
     return page
+
 
 def update_audit_metrics(tool_name: str, arguments: Dict[str, Any], metrics: Dict[str, Any]) -> None:
     """Attach MCP wire-size telemetry to the audit row created by BaseTool."""

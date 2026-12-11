@@ -139,8 +139,9 @@ def test_continuation_only_hints_paths_it_can_read_without_losing_the_full_resul
         while page["has_more"]:
             assert len(serialize_tool_result(page, config.compact_json)) <= config.max_result_chars
             assert page["next_offset"] > page["offset"]
-            page = read_result_page(result_id, owner, path="$", offset=page["next_offset"],
-                                    as_text=True, config=config)
+            page = read_result_page(
+                result_id, owner, path="$", offset=page["next_offset"], as_text=True, config=config
+            )
             chunks.append(page["text"])
         assert json.loads("".join(chunks)) == value
         explicit_empty = read_result_page(result_id, owner, path="rows", config=config)
@@ -185,7 +186,9 @@ def test_continuation_defaults_to_the_advertised_list_after_json_normalization()
                 if not page["has_more"]:
                     break
                 assert page["next_offset"] == len(recovered) > page["offset"]
-                page = read_result_page(result_id, owner, path=page["path"], offset=page["next_offset"], config=config)
+                page = read_result_page(
+                    result_id, owner, path=page["path"], offset=page["next_offset"], config=config
+                )
             assert recovered == [list(row) for row in value["rows"]]
 
 
@@ -239,12 +242,17 @@ def test_pretty_tool_reply_is_budgeted_in_its_actual_format():
     with (
         patch.dict(sys.modules, {"frappe": fake_frappe}),
         patch("frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=config),
-        patch("frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result") as store,
-        patch("frappe_assistant_core.mcp.token_optimizer.update_audit_metrics",
-              side_effect=lambda _tool, _args, recorded: metrics.update(recorded)),
+        patch(
+            "frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result"
+        ) as store,
+        patch(
+            "frappe_assistant_core.mcp.token_optimizer.update_audit_metrics",
+            side_effect=lambda _tool, _args, recorded: metrics.update(recorded),
+        ),
     ):
         reply = MCPServer("local")._handle_tools_call(
-            {"name": "synthetic_tool"}, {"synthetic_tool": {"fn": lambda: value}},
+            {"name": "synthetic_tool"},
+            {"synthetic_tool": {"fn": lambda: value}},
         )
 
     text = reply["content"][0]["text"]
@@ -288,7 +296,10 @@ def test_direct_tool_errors_respect_the_wire_budget_without_a_continuation():
         assert len(text) <= budget.max_result_chars
         assert text.endswith("[error text truncated]")
     assert thrown["content"][0]["text"].startswith("Error executing synthetic: Synthetic")
-    assert ordinary["content"][0]["text"] == "Tool 'missing' is not available for the current user or tool profile."
+    assert (
+        ordinary["content"][0]["text"]
+        == "Tool 'missing' is not available for the current user or tool profile."
+    )
     assert unbounded["content"][0]["text"] == f"Error executing synthetic: {details}"
     store.assert_not_called()
 
@@ -296,7 +307,9 @@ def test_direct_tool_errors_respect_the_wire_budget_without_a_continuation():
 def test_compaction_drops_path_hints_that_exceed_the_budget():
     value = {"long-key-" + "x" * 5000: [1, 2, 3]}
     config = MCPOptimizationConfig(max_result_chars=2000)
-    with patch("frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result"):
+    with patch(
+        "frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result"
+    ):
         reply, _metrics = compact_tool_result(value, "synthetic@example.invalid", config)
     assert len(serialize_tool_result(reply, config.compact_json)) <= config.max_result_chars
     continuation = reply["_mcp_continuation"]
@@ -311,7 +324,9 @@ def test_plain_text_budget_matches_wire_and_keeps_valid_cached_json():
     assert unchanged == value
     assert not metrics["truncated"]
     longer = value + "ü"
-    with patch("frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result") as store:
+    with patch(
+        "frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result"
+    ) as store:
         reply, metrics = compact_tool_result(longer, "synthetic@example.invalid", config)
     assert metrics["truncated"]
     assert json.loads(store.call_args.args[0]) == longer
@@ -363,10 +378,19 @@ def test_large_individual_row_is_recoverable_without_a_nested_continuation():
                 if not page["has_more"]:
                     break
                 assert page["next_offset"] == page["offset"] + len(page["text"])
-                page = read_result_page("owned-result", owner, path=page["path"], offset=page["next_offset"],
-                                        limit=20, as_text=page["as_text"], config=config)
+                page = read_result_page(
+                    "owned-result",
+                    owner,
+                    path=page["path"],
+                    offset=page["next_offset"],
+                    limit=20,
+                    as_text=page["as_text"],
+                    config=config,
+                )
             assert json.loads("".join(chunks)) == value
 
         with patch("frappe_assistant_core.mcp.token_optimizer._resolve_path", side_effect=AssertionError):
-            root_page = read_result_page("owned-result", owner, path="$", as_text=True, limit=1, config=config)
+            root_page = read_result_page(
+                "owned-result", owner, path="$", as_text=True, limit=1, config=config
+            )
         assert root_page["path"] == "$" and root_page["text"].startswith('{"data":[')

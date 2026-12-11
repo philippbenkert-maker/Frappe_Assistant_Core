@@ -460,8 +460,9 @@ class DocumentList(BaseTool):
                 for condition in conditions
             ):
                 return
-        frappe.throw(_("Filters must be a mapping or a list of Frappe AND conditions."), frappe.ValidationError)
-
+        frappe.throw(
+            _("Filters must be a mapping or a list of Frappe AND conditions."), frappe.ValidationError
+        )
 
     def execute(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """List documents with filters"""
@@ -515,7 +516,9 @@ class DocumentList(BaseTool):
             if doctype == "User" and user_role in ["Assistant User", "Default"]:
                 if isinstance(filters, dict) and "name" in filters:
                     filters = [
-                        [field, value[0], value[1]] if isinstance(value, (list, tuple)) else [field, "=", value]
+                        [field, value[0], value[1]]
+                        if isinstance(value, (list, tuple))
+                        else [field, "=", value]
                         for field, value in filters.items()
                     ]
                 if isinstance(filters, (list, tuple)) and filters:
@@ -565,7 +568,9 @@ class DocumentList(BaseTool):
             total_count = None
             try:
                 major_version = int(str(frappe.__version__).split(".", 1)[0])
-                count_field = {"COUNT": "name", "as": "count"} if major_version >= 16 else "count(name) as count"
+                count_field = (
+                    {"COUNT": "name", "as": "count"} if major_version >= 16 else "count(name) as count"
+                )
                 count_result = frappe.get_list(
                     doctype,
                     filters=filters,
