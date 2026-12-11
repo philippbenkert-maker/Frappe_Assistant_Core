@@ -186,7 +186,9 @@ class TestToolsListEmitsAnnotations(BaseAssistantTest):
         }
 
         with ExitStack() as stack:
-            stack.enter_context(patch("frappe.get_single", return_value=SimpleNamespace(skill_mode="replace")))
+            stack.enter_context(
+                patch("frappe.get_single", return_value=SimpleNamespace(skill_mode="replace"))
+            )
             stack.enter_context(
                 patch(
                     "frappe_assistant_core.mcp.token_optimizer.get_optimization_config",

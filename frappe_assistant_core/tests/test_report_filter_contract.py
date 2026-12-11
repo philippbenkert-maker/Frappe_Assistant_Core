@@ -79,9 +79,7 @@ class TestScriptReportScopeDefaults(TestCase):
     def test_optional_scope_preserves_missing_and_one_sided_dates(self):
         report = report_stub("Offertvolumen")
         report.prepared_report = False
-        definitions = {
-            field: {"fieldtype": "Date", "required": False} for field in ("from_date", "to_date")
-        }
+        definitions = {field: {"fieldtype": "Date", "required": False} for field in ("from_date", "to_date")}
         definitions["company"] = {"fieldtype": "Link", "options": "Company", "required": False}
         for filters in ({}, {"from_date": "2026-12-01"}, {"to_date": "2026-12-01"}):
             with self.subTest(filters=filters), patch("frappe.desk.query_report.run", return_value={}) as run:
@@ -98,9 +96,14 @@ class TestScriptReportScopeDefaults(TestCase):
             patch.object(frappe.db, "get_single_value", return_value="KT"),
         ):
             ReportTools._execute_script_report(report, {}, {})
-        self.assertEqual(run.call_args.kwargs["filters"], {
-            "from_date": "2026-01-01", "to_date": "2026-12-31", "company": "KT",
-        })
+        self.assertEqual(
+            run.call_args.kwargs["filters"],
+            {
+                "from_date": "2026-01-01",
+                "to_date": "2026-12-31",
+                "company": "KT",
+            },
+        )
 
     def test_execution_returns_the_reports_own_summary(self):
         report = report_stub("Offertvolumen")
@@ -110,9 +113,15 @@ class TestScriptReportScopeDefaults(TestCase):
             patch.object(frappe, "has_permission", return_value=True),
             patch.object(frappe, "get_doc", return_value=report),
             patch.object(ReportTools, "_filter_definitions", return_value={}),
-            patch.object(ReportTools, "_execute_script_report", return_value={
-                "result": [{"quotation": "QTN-001"}], "columns": [], "report_summary": summary,
-            }),
+            patch.object(
+                ReportTools,
+                "_execute_script_report",
+                return_value={
+                    "result": [{"quotation": "QTN-001"}],
+                    "columns": [],
+                    "report_summary": summary,
+                },
+            ),
         ):
             result = ReportTools.execute_report(report.name)
         self.assertTrue(result["success"])
