@@ -10,13 +10,13 @@ import pytest
 
 @pytest.fixture
 def env(monkeypatch):
-    frappe = ModuleType("frappe")
-    frappe.__version__ = "16.50.0"
-    frappe.session = SimpleNamespace(user="operator@example.invalid")
-    frappe._ = lambda value: value
-    frappe.get_list = Mock()
-    frappe.log_error = Mock()
-    frappe.get_meta = Mock(return_value=SimpleNamespace(is_submittable=False))
+    fake_frappe = ModuleType("frappe")
+    fake_frappe.__version__ = "16.50.0"
+    fake_frappe.session = SimpleNamespace(user="operator@example.invalid")
+    fake_frappe._ = lambda value: value
+    fake_frappe.get_list = Mock()
+    fake_frappe.log_error = Mock()
+    fake_frappe.get_meta = Mock(return_value=SimpleNamespace(is_submittable=False))
     base = ModuleType("frappe_assistant_core.core.base_tool")
     base.BaseTool = type("BaseTool", (), {})
     security = ModuleType("frappe_assistant_core.core.security_config")
@@ -26,7 +26,7 @@ def env(monkeypatch):
     security.ADMIN_ONLY_FIELDS = {}
     optimizer = ModuleType("frappe_assistant_core.mcp.token_optimizer")
     optimizer.get_optimization_config = lambda user: SimpleNamespace(max_list_rows=100)
-    for module in (frappe, base, security, optimizer):
+    for module in (fake_frappe, base, security, optimizer):
         monkeypatch.setitem(sys.modules, module.__name__, module)
     path = Path(__file__).resolve().parents[1] / "frappe_assistant_core/plugins/core/tools/list_documents.py"
     spec = importlib.util.spec_from_file_location("count_regression_document_list", path)
@@ -34,7 +34,7 @@ def env(monkeypatch):
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "validate_query_fields", lambda *_args: {})
     monkeypatch.setattr(module, "resolve_unmatched_link_filters", lambda *_args: {})
-    return SimpleNamespace(frappe=frappe, tool=module.DocumentList(), module=module, security=security)
+    return SimpleNamespace(frappe=fake_frappe, tool=module.DocumentList(), module=module, security=security)
 
 
 @pytest.mark.parametrize("version", ["16.50.0", "16.0.0", "17.0.0-dev"])
