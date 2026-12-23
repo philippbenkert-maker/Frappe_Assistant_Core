@@ -14,9 +14,7 @@ from frappe_assistant_core.core.security_config import (
 
 
 def _access(doctype, name=None):
-    access = validate_document_access(
-        user=frappe.session.user, doctype=doctype, name=name, perm_type="read"
-    )
+    access = validate_document_access(user=frappe.session.user, doctype=doctype, name=name, perm_type="read")
     if not access.get("success"):
         raise PermissionError("Supplier master data cannot be verified with current permissions")
     return access["role"]
@@ -110,20 +108,16 @@ def _supplier_addresses(supplier_name, supplier, selected=None):
         row["name"]
         for row in _list(
             "Address",
-            [["Dynamic Link", "link_doctype", "=", "Supplier"],
-             ["Dynamic Link", "link_name", "=", supplier_name]],
+            [
+                ["Dynamic Link", "link_doctype", "=", "Supplier"],
+                ["Dynamic Link", "link_name", "=", supplier_name],
+            ],
         )
     }
     primary = supplier.get("supplier_primary_address")
     address_names.update(name for name in (primary, selected) if name)
-    addresses = {
-        name: _read("Address", name)
-        for name in sorted(address_names)
-    }
-    complete = {
-        name for name, address in addresses.items()
-        if _complete_address(address, supplier_name)
-    }
+    addresses = {name: _read("Address", name) for name in sorted(address_names)}
+    complete = {name for name, address in addresses.items() if _complete_address(address, supplier_name)}
     return primary, complete
 
 
@@ -165,10 +159,7 @@ def prepare_purchase_invoice_defaults(doc):
 
 def _supplier_bank_iban(supplier_name, supplier, issues):
     """Return one verified supplier-owned bank IBAN, without choosing at random."""
-    names = {
-        row["name"]
-        for row in _list("Bank Account", {"party_type": "Supplier", "party": supplier_name})
-    }
+    names = {row["name"] for row in _list("Bank Account", {"party_type": "Supplier", "party": supplier_name})}
     default_bank = supplier.get("default_bank_account")
     if default_bank:
         names.add(default_bank)
@@ -208,10 +199,14 @@ def _payment_review(doc, supplier_name, supplier, issues):
     invoice_iban = _text(doc.get("iban")) if doc.doctype == "Purchase Invoice" else ""
     supplier_iban = _text(supplier.get("iban"))
     method = (
-        _text(doc.get("payment_type"))
-        if doc.doctype == "Purchase Invoice"
-        else _text(supplier.get("default_payment_method"))
-    ) or _text(supplier.get("default_payment_method")) or "IBAN"
+        (
+            _text(doc.get("payment_type"))
+            if doc.doctype == "Purchase Invoice"
+            else _text(supplier.get("default_payment_method"))
+        )
+        or _text(supplier.get("default_payment_method"))
+        or "IBAN"
+    )
 
     if method not in ("IBAN", "ESR", "SEPA"):
         issues.append("supplier_payment_method_missing_or_invalid")
@@ -227,9 +222,7 @@ def _payment_review(doc, supplier_name, supplier, issues):
     if _is_qr_iban(source_iban):
         method = "ESR"
         participant = source_iban
-    elif method == "ESR" and invoice_iban and (
-        _is_qr_iban(participant) or _is_qr_iban(supplier_iban)
-    ):
+    elif method == "ESR" and invoice_iban and (_is_qr_iban(participant) or _is_qr_iban(supplier_iban)):
         # An explicit normal invoice IBAN overrides an ESR QR-IBAN default.
         method = "IBAN"
         participant = ""
@@ -300,15 +293,19 @@ def review_supplier_master_data(doc):
         review["status"] = "unverifiable"
         issues.append("supplier_master_data_unverifiable")
 
-    review["next_steps"] = [
-        "Read the source invoice including its payment section; do not infer missing values.",
-        "Verify a complete Address linked to Supplier; select it on the invoice.",
-        "Verify payment details in Supplier.iban or a supplier-owned Bank Account, not only in remarks.",
-        "Review QR references, changed bank details, cash/card and non-IBAN exceptions manually; never invent an IBAN.",
-        "Read back Supplier, Address, Bank Account and invoice links before declaring the import complete.",
-    ] if issues else [
-        "Structural completeness is not source matching or payment approval; compare with the original invoice."
-    ]
+    review["next_steps"] = (
+        [
+            "Read the source invoice including its payment section; do not infer missing values.",
+            "Verify a complete Address linked to Supplier; select it on the invoice.",
+            "Verify payment details in Supplier.iban or a supplier-owned Bank Account, not only in remarks.",
+            "Review QR references, changed bank details, cash/card and non-IBAN exceptions manually; never invent an IBAN.",
+            "Read back Supplier, Address, Bank Account and invoice links before declaring the import complete.",
+        ]
+        if issues
+        else [
+            "Structural completeness is not source matching or payment approval; compare with the original invoice."
+        ]
+    )
     return review
 
 
@@ -346,5 +343,7 @@ def add_master_data_review(result, review):
         result["import_complete"] = False
         result.setdefault("next_steps", []).extend(review["next_steps"])
         if not review["complete"]:
-            result["message"] += " Supplier master data is incomplete or unverified; the invoice import is not complete."
+            result["message"] += (
+                " Supplier master data is incomplete or unverified; the invoice import is not complete."
+            )
     return result

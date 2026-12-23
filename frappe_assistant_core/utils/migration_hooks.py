@@ -166,9 +166,7 @@ def after_uninstall():
             "assistant_mcp_allowed_tools",
         ):
             if frappe.db.exists("Custom Field", {"dt": "User", "fieldname": fieldname}):
-                frappe.delete_doc(
-                    "Custom Field", f"User-{fieldname}", force=True, ignore_permissions=True
-                )
+                frappe.delete_doc("Custom Field", f"User-{fieldname}", force=True, ignore_permissions=True)
         frappe.db.commit()
         frappe.logger("migration_hooks").info("Removed assistant custom fields from User doctype")
 
