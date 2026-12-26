@@ -457,11 +457,13 @@ def handle_mcp():
     # Only tool discovery and execution need the registry. Initialisation,
     # ping, prompt and resource calls avoid importing and permission-checking
     # the complete tool portfolio.
-    try:
-        payload = frappe.request.get_json(silent=True) or {}
-    except Exception:
-        payload = {}
-    if payload.get("method") not in {"tools/list", "tools/call"}:
+    if frappe.request.method != "POST":
+        return None
+
+    # Match MCPServer.handle even for clients without a JSON Content-Type.
+    # Werkzeug caches the decoded object. Leave protocol errors to the server.
+    payload = frappe.request.get_json(force=True, silent=True)
+    if not isinstance(payload, dict) or payload.get("method") not in ("tools/list", "tools/call"):
         return None
 
     # Build a per-request tool registry (isolated from concurrent requests) and
