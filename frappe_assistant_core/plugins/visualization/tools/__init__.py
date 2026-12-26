@@ -23,7 +23,14 @@ Core tools for Frappe dashboard and chart creation:
 - list_user_dashboards: List accessible dashboards
 """
 
-# Import all tools for easy access
-from .create_dashboard import *
-from .create_dashboard_chart import *
-from .list_user_dashboards import *
+# Keep the package's existing public imports available to older callers.
+import json
+from typing import Any, Dict, List, Optional
+
+import frappe
+
+from frappe_assistant_core.core.base_tool import BaseTool
+
+from .create_dashboard import CreateDashboard
+from .create_dashboard_chart import CreateDashboardChart
+from .list_user_dashboards import ListUserDashboards

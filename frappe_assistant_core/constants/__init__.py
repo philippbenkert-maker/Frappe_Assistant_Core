@@ -18,4 +18,16 @@
 Constants and definitions module for Frappe Assistant Core
 """
 
-from .definitions import *
+from .definitions import (
+    MCP_PROTOCOL_VERSION,
+    SERVER_NAME,
+    SERVER_VERSION,
+    AnalysisThresholds,
+    Config,
+    ErrorCodes,
+    ErrorMessages,
+    LogMessages,
+    SuccessMessages,
+    ToolCategories,
+    ToolDescriptions,
+)
