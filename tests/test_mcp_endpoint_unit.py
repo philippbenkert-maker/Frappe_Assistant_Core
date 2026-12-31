@@ -3,11 +3,13 @@
 import importlib.util
 import json
 import sys
+from contextvars import copy_context
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from werkzeug.local import Local, LocalProxy
 from werkzeug.wrappers import Request, Response
 
 from frappe_assistant_core.mcp import token_optimizer
@@ -16,14 +18,24 @@ ROOT = Path(__file__).resolve().parents[1] / "frappe_assistant_core"
 VERSION = "2025-06-18"
 
 
+class FrappeStub(ModuleType):
+    """Expose request state through the same local proxies as the real module."""
+
+    def __init__(self):
+        super().__init__("frappe")
+        self.local = Local()
+        self.session = LocalProxy(self.local, "session")
+        self.conf = LocalProxy(self.local, "conf")
+        self.request = LocalProxy(self.local, "request")
+
+
 @pytest.fixture
 def endpoint(monkeypatch):
-    frappe = ModuleType("frappe")
+    frappe = FrappeStub()
     frappe._ = lambda text: text
     frappe.whitelist = lambda **options: lambda fn: fn
-    frappe.session = SimpleNamespace(user="tester")
-    frappe.local = SimpleNamespace()
-    frappe.conf = {}
+    frappe.local.session = SimpleNamespace(user="tester")
+    frappe.local.conf = {}
     frappe.logger = Mock()
     monkeypatch.setitem(sys.modules, "frappe", frappe)
     discovery = SimpleNamespace(get_public_base_url=lambda: "https://example.invalid")
@@ -50,16 +62,38 @@ def endpoint(monkeypatch):
     return module
 
 
-def send(endpoint, body, content_type="application/json", method="POST"):
+def send(endpoint, body, content_type="application/json", method="POST", profile="example"):
     request = Request.from_values(
         method=method,
         data=body,
         content_type=content_type,
-        headers={"MCP-Protocol-Version": VERSION, "X-Assistant-Tool-Profile": "example"},
+        headers={"MCP-Protocol-Version": VERSION, "X-Assistant-Tool-Profile": profile},
     )
     request.get_json = Mock(wraps=request.get_json)
-    endpoint.frappe.request = endpoint.frappe.local.request = request
+    endpoint.frappe.local.request = request
     return endpoint.handle_mcp()
+
+
+def test_request_profile_and_session_are_local_to_the_current_context(endpoint):
+    frappe = endpoint.frappe
+    body = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+    endpoint._authenticate_mcp_request.side_effect = lambda: frappe.session.user
+    send(endpoint, body, profile="first")
+    endpoint._check_assistant_enabled.assert_called_with("tester")
+    endpoint._build_tool_registry.assert_called_with(profile_name="first")
+    original_request = frappe.local.request
+
+    def other_request():
+        frappe.local.session = SimpleNamespace(user="other")
+        frappe.local.conf = {"fac_mcp_tool_profile": "second"}
+        send(endpoint, body, "text/plain", profile="")
+        endpoint._check_assistant_enabled.assert_called_with("other")
+        endpoint._build_tool_registry.assert_called_with(profile_name="second")
+
+    copy_context().run(other_request)
+    assert frappe.session.user == "tester"
+    assert "fac_mcp_tool_profile" not in frappe.conf
+    assert frappe.local.request is original_request
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "text/plain", None])
