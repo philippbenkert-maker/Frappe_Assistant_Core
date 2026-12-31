@@ -7,6 +7,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from werkzeug.wrappers import Request
 
 from frappe_assistant_core.core.security_config import get_user_primary_role
 from frappe_assistant_core.mcp.server import MCPServer
@@ -62,6 +63,7 @@ class TestMCPScopedListNative(unittest.TestCase):
                     "first_name": f"FAC synthetic {label}",
                     "user_type": "System User",
                     "enabled": 1,
+                    "assistant_enabled": 1,
                     "send_welcome_email": 0,
                     "roles": [{"role": "Assistant User"}],
                 }
@@ -99,6 +101,75 @@ class TestMCPScopedListNative(unittest.TestCase):
             self.results.append(continuation["result_id"])
         self.assertEqual(reply["isError"], is_error)
         return payload
+
+    def test_profile_and_visible_rows_are_independent_of_json_content_type(self):
+        from frappe_assistant_core.api import fac_endpoint
+
+        reader = self.create_user("endpoint")
+        other = self.create_user("other")
+        visible = self.create_todo(reader, "visible")
+        foreign = self.create_todo(other, "foreign")
+        frappe.set_user(reader)
+        self.assertTrue(fac_endpoint._check_assistant_enabled(reader))
+
+        # Supply the authenticated identity and a synthetic hook profile. The
+        # endpoint must still select tools per request and run the real query.
+        self.enterContext(patch.object(fac_endpoint, "_authenticate_mcp_request", return_value=reader))
+        registry = self.enterContext(
+            patch("frappe_assistant_core.core.tool_registry.get_tool_registry")
+        ).return_value
+        registry.get_tool_profile.side_effect = {"scoped": {"tools": ["list_documents"]}}.get
+        tools = {"list_documents": DocumentList(), "get_result_page": GetResultPage()}
+        registry.get_available_tool_instances.side_effect = lambda user, tool_names: {
+            name: tools[name] for name in tool_names
+        }
+        self.enterContext(
+            patch(
+                "frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=self.config
+            )
+        )
+        for field in (
+            "request",
+            "assistant_session_id",
+            "assistant_client_id",
+            "last_assistant_audit_log_name",
+        ):
+            self.enterContext(patch.object(frappe.local, field, None, create=True))
+
+        def post(method, content_type, profile="scoped", params=None):
+            payload = {"jsonrpc": "2.0", "id": 42, "method": method, "params": params or {}}
+            frappe.local.request = Request.from_values(
+                method="POST",
+                data=json.dumps(payload),
+                content_type=content_type,
+                headers={"X-Assistant-Tool-Profile": profile},
+            )
+            response = fac_endpoint.handle_mcp()
+            self.assertEqual(response.status_code, 200)
+            message = response.get_json()
+            self.assertEqual(message["id"], 42)
+            return message["result"]
+
+        for content_type in ("application/json", "text/plain", None):
+            with self.subTest(content_type=content_type):
+                listed = post("tools/list", content_type)
+                self.assertCountEqual([item["name"] for item in listed["tools"]], tools)
+                registry.get_available_tool_instances.assert_called_with(
+                    user=reader, tool_names=["list_documents", "get_result_page"]
+                )
+                arguments = {
+                    "doctype": "ToDo",
+                    "fields": ["name"],
+                    "filters": {"name": ["in", [visible, foreign]]},
+                }
+                call = {"name": "list_documents", "arguments": arguments}
+                reply = post("tools/call", content_type, params=call)
+                self.assertFalse(reply["isError"])
+                result = json.loads(reply["content"][0]["text"])
+                self.assertEqual(result["data"], [{"name": visible}])
+                self.assertEqual(result["total_count"], 1)
+                self.assertEqual(post("tools/list", content_type, "unknown")["tools"], [])
+                self.assertTrue(post("tools/call", content_type, "unknown", call)["isError"])
 
     def test_assistant_role_filters_and_continuation_respect_native_permissions(self):
         reader = self.create_user("reader")

@@ -174,13 +174,14 @@ class MCPServer:
         # Parse JSON request
         try:
             data = request.get_json(force=True)
-            # Log incoming request for debugging
-            frappe.logger().debug(f"MCP Request: method={data.get('method')}, id={data.get('id')}")
-        except Exception as e:
-            frappe.logger().error(
-                f"MCP Parse Error: {str(e)}, Raw data: {request.get_data(as_text=True)[:500]}"
-            )
-            return self._error_response(response, None, -32700, f"Parse error: {str(e)}")
+        except Exception as exc:
+            frappe.logger().error(f"MCP Parse Error: {type(exc).__name__}")
+            return self._error_response(response, None, -32700, "Parse error")
+
+        if not isinstance(data, dict) or not isinstance(data.get("method"), str):
+            return self._error_response(response, None, -32600, "Invalid Request")
+
+        frappe.logger().debug(f"MCP Request: method={data.get('method')}, id={data.get('id')}")
 
         # Populate correlation ids on frappe.local so downstream audit logging
         # can tag every tool execution with the MCP session and client. See
