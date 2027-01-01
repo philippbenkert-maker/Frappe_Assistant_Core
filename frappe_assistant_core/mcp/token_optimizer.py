@@ -417,6 +417,30 @@ def _fit_result_page(build_page, length: int, config: Optional[MCPOptimizationCo
     return best
 
 
+def _can_page_list_path(
+    result_id: str, path: str, serialized_chars: int, config: Optional[MCPOptimizationConfig]
+) -> bool:
+    """Check that automatic paging can still make progress on later text pages."""
+    if config is None or not config.enabled:
+        return True
+
+    # An oversized row switches to text. The retained JSON bounds the length of
+    # that list and all its offsets. Reserve room for a six-character JSON escape
+    # and at least four digits for the final page's null next_offset.
+    bound = max(serialized_chars, 1000)
+    envelope = {
+        "result_id": result_id,
+        "path": path,
+        "offset": bound,
+        "has_more": False,
+        "next_offset": bound,
+        "text": "\0",
+        "total_chars": bound,
+        "as_text": True,
+    }
+    return len(serialize_tool_result(envelope, config.compact_json)) <= config.max_result_chars
+
+
 def read_result_page(
     result_id: str,
     user: str,
@@ -441,6 +465,14 @@ def read_result_page(
 
     value = json.loads(payload["serialized"])
     target, resolved_path = (value, "$") if as_text and path == "$" else _resolve_path(value, path)
+    if (
+        (not path or path == "$")
+        and resolved_path != "$"
+        and not _can_page_list_path(result_id, resolved_path, len(payload["serialized"]), config)
+    ):
+        # Choose the representation before returning any items. A later switch
+        # from a nested list to the full document would invalidate prior offsets.
+        target, resolved_path, as_text = value, "$", True
     offset = max(0, int(offset or 0))
     limit = max(1, min(int(limit or 20), 100))
 

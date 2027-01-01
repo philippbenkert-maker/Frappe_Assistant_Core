@@ -327,6 +327,58 @@ def test_compaction_drops_path_hints_that_exceed_the_budget():
     assert continuation["next"]["arguments"]["result_id"] == "owned-result"
 
 
+def test_automatic_paging_recovers_the_whole_result_when_the_list_path_is_too_long():
+    owner = "owner@example.invalid"
+    cache = {}
+
+    def save(key, content, **_kwargs):
+        cache[key] = content
+
+    frappe = SimpleNamespace(cache=SimpleNamespace(set_value=save, get_value=cache.get))
+    with patch.dict(sys.modules, {"frappe": frappe}):
+        for compact in (True, False):
+            config = MCPOptimizationConfig(max_result_chars=2000, compact_json=compact)
+            # The shorter path can fit on the first page, but leave too little
+            # room for a later escaped character and a wider offset.
+            for key in ("x" * 5000, "x" * (1843 if compact else 1810), '"' * 1100):
+                value = {"title": "Wärme", "result": {key: [1, 2, 3, {"item": '"雪\\\n' * 120}]}}
+                preview, _ = compact_tool_result(value, owner, config)
+                continuation = preview["_mcp_continuation"]
+                args = continuation["next"]["arguments"]
+                chunks = []
+                while True:
+                    page = read_result_page(**args, user=owner, config=config)
+                    assert page["result_id"] == continuation["result_id"]
+                    assert page["path"] == "$" and page["as_text"] and page["text"]
+                    assert len(serialize_tool_result(page, compact)) <= config.max_result_chars
+                    assert page["offset"] == sum(map(len, chunks))
+                    chunks.append(page["text"])
+                    if not page["has_more"]:
+                        assert page["next_offset"] is None
+                        break
+                    assert page["next_offset"] == page["offset"] + len(page["text"])
+                    args = dict(args, path=page["path"], offset=page["next_offset"], as_text=page["as_text"])
+                assert json.loads("".join(chunks)) == value
+
+
+def test_automatic_paging_keeps_a_fitting_list_when_only_the_combined_hints_are_too_long():
+    owner = "owner@example.invalid"
+    value = {"rows": [1, 2, 3], "x" * 5000: [4]}
+    config = MCPOptimizationConfig(max_result_chars=2000)
+    cache = {}
+
+    def save(key, content, **_kwargs):
+        cache[key] = content
+
+    frappe = SimpleNamespace(cache=SimpleNamespace(set_value=save, get_value=cache.get))
+    with patch.dict(sys.modules, {"frappe": frappe}):
+        preview, _ = compact_tool_result(value, owner, config)
+        continuation = preview["_mcp_continuation"]
+        assert "available_list_paths" not in continuation
+        page = read_result_page(**continuation["next"]["arguments"], user=owner, config=config)
+        assert page["path"] == "rows" and page["items"] == value["rows"]
+
+
 def test_plain_text_budget_matches_wire_and_keeps_valid_cached_json():
     config = MCPOptimizationConfig(max_result_chars=2000)
     value = '"' * config.max_result_chars
