@@ -38,6 +38,7 @@ bottom is the audit: it asserts every advertised default is executable, for ever
 report report_list exposes.
 """
 
+from contextlib import ExitStack
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
@@ -90,11 +91,12 @@ class TestScriptReportScopeDefaults(TestCase):
     def test_legacy_report_keeps_implicit_scope(self):
         report = report_stub()
         report.prepared_report = False
-        with (
-            patch("frappe.desk.query_report.run", return_value={}) as run,
-            patch.object(frappe.db, "get_value", return_value=("2026-01-01", "2026-12-31")),
-            patch.object(frappe.db, "get_single_value", return_value="KT"),
-        ):
+        with ExitStack() as stack:
+            run = stack.enter_context(patch("frappe.desk.query_report.run", return_value={}))
+            stack.enter_context(
+                patch.object(frappe.db, "get_value", return_value=("2026-01-01", "2026-12-31"))
+            )
+            stack.enter_context(patch.object(frappe.db, "get_single_value", return_value="KT"))
             ReportTools._execute_script_report(report, {}, {})
         self.assertEqual(
             run.call_args.kwargs["filters"],
@@ -108,21 +110,22 @@ class TestScriptReportScopeDefaults(TestCase):
     def test_execution_returns_the_reports_own_summary(self):
         report = report_stub("Offertvolumen")
         summary = [{"label": "Offen netto", "value": 125.00, "currency": "CHF"}]
-        with (
-            patch.object(frappe.db, "exists", return_value=True),
-            patch.object(frappe, "has_permission", return_value=True),
-            patch.object(frappe, "get_doc", return_value=report),
-            patch.object(ReportTools, "_filter_definitions", return_value={}),
-            patch.object(
-                ReportTools,
-                "_execute_script_report",
-                return_value={
-                    "result": [{"quotation": "QTN-001"}],
-                    "columns": [],
-                    "report_summary": summary,
-                },
-            ),
-        ):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(frappe.db, "exists", return_value=True))
+            stack.enter_context(patch.object(frappe, "has_permission", return_value=True))
+            stack.enter_context(patch.object(frappe, "get_doc", return_value=report))
+            stack.enter_context(patch.object(ReportTools, "_filter_definitions", return_value={}))
+            stack.enter_context(
+                patch.object(
+                    ReportTools,
+                    "_execute_script_report",
+                    return_value={
+                        "result": [{"quotation": "QTN-001"}],
+                        "columns": [],
+                        "report_summary": summary,
+                    },
+                )
+            )
             result = ReportTools.execute_report(report.name)
         self.assertTrue(result["success"])
         self.assertEqual(result["report_summary"], summary)

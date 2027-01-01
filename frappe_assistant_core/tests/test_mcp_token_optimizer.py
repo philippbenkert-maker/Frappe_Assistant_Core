@@ -2,6 +2,7 @@
 
 import json
 import sys
+from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -239,17 +240,23 @@ def test_pretty_tool_reply_is_budgeted_in_its_actual_format():
         logger=lambda: SimpleNamespace(debug=lambda *_: None, info=lambda *_: None),
     )
 
-    with (
-        patch.dict(sys.modules, {"frappe": fake_frappe}),
-        patch("frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=config),
-        patch(
-            "frappe_assistant_core.mcp.token_optimizer.store_serialized_result", return_value="owned-result"
-        ) as store,
-        patch(
-            "frappe_assistant_core.mcp.token_optimizer.update_audit_metrics",
-            side_effect=lambda _tool, _args, recorded: metrics.update(recorded),
-        ),
-    ):
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules, {"frappe": fake_frappe}))
+        stack.enter_context(
+            patch("frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=config)
+        )
+        store = stack.enter_context(
+            patch(
+                "frappe_assistant_core.mcp.token_optimizer.store_serialized_result",
+                return_value="owned-result",
+            )
+        )
+        stack.enter_context(
+            patch(
+                "frappe_assistant_core.mcp.token_optimizer.update_audit_metrics",
+                side_effect=lambda _tool, _args, recorded: metrics.update(recorded),
+            )
+        )
         reply = MCPServer("local")._handle_tools_call(
             {"name": "synthetic_tool"},
             {"synthetic_tool": {"fn": lambda: value}},
@@ -278,11 +285,14 @@ def test_direct_tool_errors_respect_the_wire_budget_without_a_continuation():
     def fail():
         raise RuntimeError(details)
 
-    with (
-        patch.dict(sys.modules, {"frappe": frappe}),
-        patch("frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=budget),
-        patch("frappe_assistant_core.mcp.token_optimizer.store_serialized_result") as store,
-    ):
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules, {"frappe": frappe}))
+        stack.enter_context(
+            patch("frappe_assistant_core.mcp.token_optimizer.get_optimization_config", return_value=budget)
+        )
+        store = stack.enter_context(
+            patch("frappe_assistant_core.mcp.token_optimizer.store_serialized_result")
+        )
         server = MCPServer("local")
         thrown = server._handle_tools_call({"name": "synthetic"}, {"synthetic": {"fn": fail}})
         unknown = server._handle_tools_call({"name": details}, {})
