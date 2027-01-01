@@ -351,7 +351,7 @@ def test_automatic_paging_recovers_the_whole_result_when_the_list_path_is_too_lo
                     assert page["result_id"] == continuation["result_id"]
                     assert page["path"] == "$" and page["as_text"] and page["text"]
                     assert len(serialize_tool_result(page, compact)) <= config.max_result_chars
-                    assert page["offset"] == sum(map(len, chunks))
+                    assert page["offset"] == sum(len(chunk) for chunk in chunks)
                     chunks.append(page["text"])
                     if not page["has_more"]:
                         assert page["next_offset"] is None
