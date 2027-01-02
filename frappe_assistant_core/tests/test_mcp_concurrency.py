@@ -144,7 +144,9 @@ def _registry_with(*tools) -> "OrderedDict[str, dict]":
 def _result_of(response: Response) -> Dict[str, Any]:
     """Parse a JSON-RPC Response body and return its ``result`` payload."""
     body = json.loads(response.get_data(as_text=True))
-    return body.get("result", {})
+    if "error" in body:
+        raise AssertionError(f"Unexpected JSON-RPC error: {body['error']}")
+    return body["result"]
 
 
 class TestMCPRegistryIsolation(BaseAssistantTest):
@@ -259,6 +261,7 @@ class TestMCPConcurrentToolsCall(BaseAssistantTest):
         # shared MCPServer instance — the production module-level singleton.
         def run_call(index: int):
             try:
+                frappe.local.session = frappe._dict(user="Guest")
                 start_barrier.wait()  # release all threads together to maximise overlap
                 per_request = _registry_with(tool)
                 request = _make_request(tool.name, docs[index], request_id=index)

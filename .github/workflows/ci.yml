@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -36,12 +36,13 @@ jobs:
         ports:
           - 11000:6379
       mariadb:
-        image: mariadb:10.6
+        # The bench installer also invokes a TLS-requiring client over TCP.
+        image: mariadb:11.8
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=3s --health-retries=15
 
     steps:
       - name: Clone
@@ -96,8 +97,9 @@ jobs:
         run: |
           pip install frappe-bench
           bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch ${{ matrix.frappe-branch }} ~/frappe-bench
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+          # Use the disposable service's local socket for its bootstrap settings.
+          docker exec "${{ job.services.mariadb.id }}" mariadb --protocol=socket -u root -proot \
+            -e "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
 
       - name: Install
         working-directory: /home/runner/frappe-bench
@@ -119,3 +121,10 @@ jobs:
           bench --site test_site run-tests --app frappe_assistant_core
         env:
           TYPE: server
+
+      - name: Verify native MCP role, filter and response limits
+        working-directory: /home/runner/frappe-bench
+        run: bench --site test_site run-tests --module frappe_assistant_core.tests.test_mcp_scoped_list_native
+        env:
+          TYPE: server
+          FAC_REQUIRE_NATIVE_SCOPE_TEST: "1"

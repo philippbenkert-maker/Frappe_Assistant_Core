@@ -40,17 +40,17 @@ def load_module(monkeypatch, name, path):
 
 @pytest.fixture
 def env(monkeypatch):
-    frappe = ModuleType("frappe")
-    frappe.session = SimpleNamespace(user="test@example.invalid")
-    frappe._ = lambda text: text
-    frappe.MandatoryError = type("MandatoryError", (Exception,), {})
-    frappe.PermissionError = type("PermissionError", (Exception,), {})
-    frappe.has_permission = Mock(return_value=True)
-    frappe.db = SimpleNamespace(exists=Mock(return_value=True))
-    frappe.log_error = Mock()
-    frappe.get_meta = Mock(return_value=SimpleNamespace(fields=[], is_submittable=True))
+    fake_frappe = ModuleType("frappe")
+    fake_frappe.session = SimpleNamespace(user="test@example.invalid")
+    fake_frappe._ = lambda text: text
+    fake_frappe.MandatoryError = type("MandatoryError", (Exception,), {})
+    fake_frappe.PermissionError = type("PermissionError", (Exception,), {})
+    fake_frappe.has_permission = Mock(return_value=True)
+    fake_frappe.db = SimpleNamespace(exists=Mock(return_value=True))
+    fake_frappe.log_error = Mock()
+    fake_frappe.get_meta = Mock(return_value=SimpleNamespace(fields=[], is_submittable=True))
     rows = {}
-    frappe.get_doc = Mock(side_effect=lambda dt, name: Doc(**rows[(dt, name)]))
+    fake_frappe.get_doc = Mock(side_effect=lambda dt, name: Doc(**rows[(dt, name)]))
 
     def get_list(dt, **kwargs):
         assert kwargs["limit_page_length"] == 101
@@ -64,7 +64,7 @@ def env(monkeypatch):
             assert filters == {"party_type": "Supplier", "party": "SUP-1"}
         return [{"name": name} for kind, name in rows if kind == dt]
 
-    frappe.get_list = Mock(side_effect=get_list)
+    fake_frappe.get_list = Mock(side_effect=get_list)
     security = ModuleType("frappe_assistant_core.core.security_config")
     security.validate_document_access = Mock(return_value={"success": True, "role": "System Manager"})
     security.filter_sensitive_fields = lambda doc, dt, role: doc
@@ -83,7 +83,7 @@ def env(monkeypatch):
         **({"name": name} if name else {}),
     }
     for name, module in [
-        ("frappe", frappe),
+        ("frappe", fake_frappe),
         ("frappe.utils", utils),
         (security.__name__, security),
         (base.__name__, base),
@@ -93,7 +93,7 @@ def env(monkeypatch):
         monkeypatch, "frappe_assistant_core.core.supplier_master_data", "core/supplier_master_data.py"
     )
     return SimpleNamespace(
-        frappe=frappe, security=security, utils=utils, rows=rows, review=review, monkeypatch=monkeypatch
+        frappe=fake_frappe, security=security, utils=utils, rows=rows, review=review, monkeypatch=monkeypatch
     )
 
 

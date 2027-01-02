@@ -19,17 +19,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ secrets.RELEASE_PAT || github.token }}
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '26.15.1'
 
-      - run: npm install @semantic-release/git @semantic-release/exec --no-save
+      - run: npm ci --prefix .github/release-tools --engine-strict --ignore-scripts
 
-      - run: npx semantic-release
+      - run: node .github/release-tools/release.mjs
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT || github.token }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]

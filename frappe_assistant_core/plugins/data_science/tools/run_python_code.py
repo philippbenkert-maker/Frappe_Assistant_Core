@@ -245,9 +245,7 @@ PRE-LOADED: pd (pandas), np (numpy), frappe, math, datetime, json, re, statistic
 
         # Get limits from settings
         limits = get_execution_limits_from_settings()
-        limits["max_output_chars"] = get_optimization_config(
-            current_user
-        ).max_code_output_chars
+        limits["max_output_chars"] = get_optimization_config(current_user).max_code_output_chars
         effective_timeout = min(timeout, limits["timeout_seconds"]) if timeout else limits["timeout_seconds"]
 
         # Build the JSON request for the subprocess
